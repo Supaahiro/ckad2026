@@ -1,10 +1,9 @@
 #!/bin/bash
 
 #############################################################
-# CKAD Practice Lab Setup - GitHub Repository Questions
-# Platform: Killercoda (https://killercoda.com/playgrounds/scenario/kubernetes)
+# CKAD Practice Lab Setup - GitHub Repository Questions (FIXED)
+# Platform: Killercoda
 # Total Questions: 16
-# Source: https://github.com/aravind4799/CKAD-Practice-Questions
 #############################################################
 
 set -e
@@ -14,10 +13,9 @@ echo "CKAD Practice Lab Setup - GitHub Edition"
 echo "=========================================="
 echo ""
 
-# Colors for output
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
 #############################################################
 # QUESTION 1: Create Secret from Hardcoded Variables
@@ -27,17 +25,31 @@ setup_q1() {
     echo -e "${YELLOW}[Q1] Setting up: Create Secret from Hardcoded Variables${NC}"
     
     # Create deployment with hardcoded env variables
-    kubectl create deploy api-server --image=nginx:latest -n default --dry-run=client -o yaml > /tmp/q1-deploy.yaml
-    
-    cat >> /tmp/q1-deploy.yaml <<'EOF'
+    cat <<EOF | kubectl apply -f -
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-server
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-server
+  template:
+    metadata:
+      labels:
+        app: api-server
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:latest
         env:
         - name: DB_USER
           value: "admin"
         - name: DB_PASS
           value: "Secret123!"
 EOF
-    
-    kubectl apply -f /tmp/q1-deploy.yaml
     
     echo -e "${GREEN}✓ Q1 Setup Complete${NC}"
     echo "Task: Create secret 'db-credentials' and update deployment 'api-server' to use it"
@@ -78,9 +90,11 @@ spec:
   containers:
   - name: collector
     image: bitnami/kubectl:latest
-    command: ["sh", "-c", "while true; do kubectl get pods -n audit; sleep 10; done"]
+    command: ["sh", "-c", "while true; do kubectl get pods -n audit 2>&1; sleep 10; done"]
   restartPolicy: Always
 EOF
+    
+    sleep 2
     
     echo -e "${GREEN}✓ Q3 Setup Complete${NC}"
     echo "Task: Check logs, create SA 'log-sa', Role 'log-role', RoleBinding 'log-rb'"
@@ -152,9 +166,11 @@ spec:
   containers:
   - name: metrics
     image: bitnami/kubectl:latest
-    command: ["sh", "-c", "while true; do kubectl get pods -n monitoring; sleep 10; done"]
+    command: ["sh", "-c", "while true; do kubectl get pods -n monitoring 2>&1; sleep 10; done"]
   restartPolicy: Always
 EOF
+    
+    sleep 2
     
     echo -e "${GREEN}✓ Q4 Setup Complete${NC}"
     echo "Task: Identify correct SA and update 'metrics-pod'"
@@ -200,11 +216,12 @@ setup_q6() {
     
     # Create deployment with 5 replicas
     kubectl create deploy web-app --image=nginx:1.20 --replicas=5 -n default
-    kubectl set env deploy/web-app VERSION=v1 -n default
     kubectl label deploy web-app version=v1 -n default
     
-    # Create service
+    # Expose service
     kubectl expose deploy web-app --name=web-service --port=80 --target-port=80 -n default
+    
+    sleep 2
     
     echo -e "${GREEN}✓ Q6 Setup Complete${NC}"
     echo "Task: Scale web-app to 8, create web-app-canary with 2 replicas"
@@ -274,6 +291,8 @@ spec:
           role: backend
 EOF
     
+    sleep 2
+    
     echo -e "${GREEN}✓ Q7 Setup Complete${NC}"
     echo "Task: Update pod labels to match NetworkPolicy selectors"
     echo ""
@@ -319,7 +338,8 @@ setup_q9() {
     
     # Create deployment
     kubectl create deploy app-v1 --image=nginx:1.20 -n default
-    kubectl set env deploy/app-v1 VERSION=v1 -n default
+    
+    sleep 2
     
     echo -e "${GREEN}✓ Q9 Setup Complete${NC}"
     echo "Task: Update to nginx:1.25, verify, then rollback"
@@ -335,7 +355,8 @@ setup_q10() {
     
     # Create deployment without probes
     kubectl create deploy api-deploy --image=nginx -n default
-    kubectl set env deploy/api-deploy PORT=8080 -n default
+    
+    sleep 2
     
     echo -e "${GREEN}✓ Q10 Setup Complete${NC}"
     echo "Task: Add readiness probe to 'api-deploy' (HTTP GET /ready:8080)"
@@ -352,6 +373,8 @@ setup_q11() {
     # Create deployment without security context
     kubectl create deploy secure-app --image=nginx -n default
     
+    sleep 2
+    
     echo -e "${GREEN}✓ Q11 Setup Complete${NC}"
     echo "Task: Add runAsUser:1000 (pod) and capability NET_ADMIN (container)"
     echo ""
@@ -365,8 +388,8 @@ setup_q12() {
     echo -e "${YELLOW}[Q12] Setting up: Fix Service Selector${NC}"
     
     # Create deployment
-    kubectl create deploy web-app --image=nginx -n default
-    kubectl label deploy web-app tier=frontend -n default
+    kubectl create deploy web-app --image=nginx -n default 2>/dev/null || true
+    kubectl label deploy web-app tier=frontend -n default --overwrite
     
     # Create service with wrong selector
     cat <<EOF | kubectl apply -f -
@@ -396,9 +419,10 @@ setup_q13() {
     echo -e "${YELLOW}[Q13] Setting up: NodePort Service${NC}"
     
     # Create deployment
-    kubectl create deploy api-server --image=nginx -n default
-    kubectl label deploy api-server app=api -n default
-    kubectl set env deploy/api-server PORT=9090 -n default
+    kubectl create deploy api-server --image=nginx -n default 2>/dev/null || true
+    kubectl label deploy api-server app=api -n default --overwrite
+    
+    sleep 2
     
     echo -e "${GREEN}✓ Q13 Setup Complete${NC}"
     echo "Task: Create NodePort service 'api-nodeport' (port 80 -> 9090)"
@@ -417,6 +441,8 @@ setup_q14() {
     kubectl label deploy web-deploy app=web -n default
     kubectl expose deploy web-deploy --name=web-svc --port=8080 --target-port=80 -n default
     
+    sleep 2
+    
     echo -e "${GREEN}✓ Q14 Setup Complete${NC}"
     echo "Task: Create Ingress 'web-ingress' (host: web.example.com -> web-svc:8080)"
     echo ""
@@ -430,8 +456,8 @@ setup_q15() {
     echo -e "${YELLOW}[Q15] Setting up: Fix Ingress PathType${NC}"
     
     # Create service
-    kubectl create deploy api-deploy --image=nginx -n default
-    kubectl expose deploy api-deploy --name=api-svc --port=8080 --target-port=80 -n default
+    kubectl create deploy api-deploy --image=nginx -n default 2>/dev/null || true
+    kubectl expose deploy api-deploy --name=api-svc --port=8080 --target-port=80 -n default 2>/dev/null || true
     
     # Create broken ingress file
     cat > /root/fix-ingress.yaml <<'EOF'
@@ -594,7 +620,7 @@ Q5: Build Container Image with Podman and Save as Tarball
 ---------------------------------------------------------
 Task:
 - cd /root/app-source
-- Build image: podman build -t my-app:1.0 .
+- Build image: podman build -t my-app:1.0 . (or use docker)
 - Save tarball: podman save -o /root/my-app.tar my-app:1.0
 Verify: ls -lh /root/my-app.tar
 
@@ -605,7 +631,7 @@ Task:
 - Create 'web-app-canary' with 2 replicas (20%)
 - Both use label app=webapp, versions v1 and v2
 - Service 'web-service' selects both
-Verify: kubectl get pods -l app=webapp --show-labels
+Verify: kubectl get pods -l app=web-app --show-labels
         kubectl get endpoints web-service
 
 Q7: Fix NetworkPolicy by Updating Pod Labels
