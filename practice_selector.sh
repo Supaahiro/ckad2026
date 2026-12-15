@@ -62,7 +62,7 @@ show_questions() {
 # Setup functions for each question
 setup_q1() {
     echo -e "${YELLOW}[Q1] Setting up: Create Secret from Hardcoded Variables${NC}"
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -98,7 +98,7 @@ setup_q2() {
 setup_q3() {
     echo -e "${YELLOW}[Q3] Setting up: ServiceAccount/Role/RoleBinding${NC}"
     kubectl create ns audit --dry-run=client -o yaml | kubectl apply -f -
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: v1
 kind: Pod
 metadata:
@@ -108,8 +108,20 @@ spec:
   serviceAccountName: default
   containers:
   - name: collector
-    image: bitnami/kubectl:latest
-    command: ["sh", "-c", "while true; do kubectl get pods -n audit 2>&1; sleep 10; done"]
+    image: curlimages/curl:latest
+    command:
+    - sh
+    - -c
+    - |
+      SA=/var/run/secrets/kubernetes.io/serviceaccount
+      while true; do
+        out=$(curl -s --cacert $SA/ca.crt -H "Authorization: Bearer $(cat $SA/token)" https://kubernetes.default.svc/api/v1/namespaces/audit/pods)
+        case "$out" in
+          *PodList*) echo "OK: request to /api/v1/namespaces/audit/pods allowed" ;;
+          *) echo "$out" | grep '"message"' ;;
+        esac
+        sleep 10
+      done
   restartPolicy: Always
 EOF
     sleep 2
@@ -119,10 +131,10 @@ EOF
 setup_q4() {
     echo -e "${YELLOW}[Q4] Setting up: Fix Pod with Wrong ServiceAccount${NC}"
     kubectl create ns monitoring --dry-run=client -o yaml | kubectl apply -f -
-    kubectl create sa monitor-sa -n monitoring
-    kubectl create sa wrong-sa -n monitoring
-    kubectl create sa admin-sa -n monitoring
-    cat <<EOF | kubectl apply -f -
+    kubectl create sa monitor-sa -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+    kubectl create sa wrong-sa -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+    kubectl create sa admin-sa -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -143,9 +155,9 @@ rules:
   resources: ["*"]
   verbs: ["*"]
 EOF
-    kubectl create rolebinding monitor-binding --role=metrics-reader --serviceaccount=monitoring:monitor-sa -n monitoring
-    kubectl create rolebinding admin-binding --role=full-access --serviceaccount=monitoring:admin-sa -n monitoring
-    cat <<EOF | kubectl apply -f -
+    kubectl create rolebinding monitor-binding --role=metrics-reader --serviceaccount=monitoring:monitor-sa -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+    kubectl create rolebinding admin-binding --role=full-access --serviceaccount=monitoring:admin-sa -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: v1
 kind: Pod
 metadata:
@@ -155,8 +167,20 @@ spec:
   serviceAccountName: wrong-sa
   containers:
   - name: metrics
-    image: bitnami/kubectl:latest
-    command: ["sh", "-c", "while true; do kubectl get pods -n monitoring 2>&1; sleep 10; done"]
+    image: curlimages/curl:latest
+    command:
+    - sh
+    - -c
+    - |
+      SA=/var/run/secrets/kubernetes.io/serviceaccount
+      while true; do
+        out=$(curl -s --cacert $SA/ca.crt -H "Authorization: Bearer $(cat $SA/token)" https://kubernetes.default.svc/api/v1/namespaces/monitoring/pods)
+        case "$out" in
+          *PodList*) echo "OK: request to /api/v1/namespaces/monitoring/pods allowed" ;;
+          *) echo "$out" | grep '"message"' ;;
+        esac
+        sleep 10
+      done
   restartPolicy: Always
 EOF
     sleep 2
@@ -184,9 +208,9 @@ EOF
 
 setup_q6() {
     echo -e "${YELLOW}[Q6] Setting up: Canary Deployment${NC}"
-    kubectl create deploy web-app --image=nginx:1.20 --replicas=5 -n default
-    kubectl label deploy web-app version=v1 -n default
-    kubectl expose deploy web-app --name=web-service --port=80 --target-port=80 -n default
+    kubectl create deploy web-app --image=nginx:1.20 --replicas=5 -n default --dry-run=client -o yaml | kubectl apply -f -
+    kubectl label deploy web-app version=v1 -n default --overwrite
+    kubectl expose deploy web-app --name=web-service --port=80 --target-port=80 -n default --dry-run=client -o yaml | kubectl apply -f -
     sleep 2
     echo -e "${GREEN}✓ Q6 Ready - Time estimate: 5-7 minutes${NC}"
 }
@@ -194,10 +218,10 @@ setup_q6() {
 setup_q7() {
     echo -e "${YELLOW}[Q7] Setting up: NetworkPolicy Labels${NC}"
     kubectl create ns network-demo --dry-run=client -o yaml | kubectl apply -f -
-    kubectl run frontend --image=nginx --labels="role=wrong-frontend" -n network-demo
-    kubectl run backend --image=nginx --labels="role=wrong-backend" -n network-demo
-    kubectl run database --image=nginx --labels="role=wrong-db" -n network-demo
-    cat <<EOF | kubectl apply -f -
+    kubectl run frontend --image=nginx --labels="role=wrong-frontend" -n network-demo --dry-run=client -o yaml | kubectl apply -f -
+    kubectl run backend --image=nginx --labels="role=wrong-backend" -n network-demo --dry-run=client -o yaml | kubectl apply -f -
+    kubectl run database --image=nginx --labels="role=wrong-db" -n network-demo --dry-run=client -o yaml | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -271,21 +295,21 @@ EOF
 
 setup_q9() {
     echo -e "${YELLOW}[Q9] Setting up: Rolling Update/Rollback${NC}"
-    kubectl create deploy app-v1 --image=nginx:1.20 -n default
+    kubectl create deploy app-v1 --image=nginx:1.20 -n default --dry-run=client -o yaml | kubectl apply -f -
     sleep 2
     echo -e "${GREEN}✓ Q9 Ready - Time estimate: 5-7 minutes${NC}"
 }
 
 setup_q10() {
     echo -e "${YELLOW}[Q10] Setting up: Readiness Probe${NC}"
-    kubectl create deploy api-deploy --image=nginx -n default
+    kubectl create deploy api-deploy --image=nginx -n default --dry-run=client -o yaml | kubectl apply -f -
     sleep 2
     echo -e "${GREEN}✓ Q10 Ready - Time estimate: 2-3 minutes${NC}"
 }
 
 setup_q11() {
     echo -e "${YELLOW}[Q11] Setting up: Security Context${NC}"
-    kubectl create deploy secure-app --image=nginx -n default
+    kubectl create deploy secure-app --image=nginx -n default --dry-run=client -o yaml | kubectl apply -f -
     sleep 2
     echo -e "${GREEN}✓ Q11 Ready - Time estimate: 7-10 minutes${NC}"
 }
@@ -294,7 +318,7 @@ setup_q12() {
     echo -e "${YELLOW}[Q12] Setting up: Fix Service Selector${NC}"
     kubectl create deploy web-app --image=nginx -n default 2>/dev/null || true
     kubectl label deploy web-app tier=frontend -n default --overwrite
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: v1
 kind: Service
 metadata:
@@ -312,17 +336,40 @@ EOF
 
 setup_q13() {
     echo -e "${YELLOW}[Q13] Setting up: NodePort Service${NC}"
-    kubectl create deploy api-server --image=nginx -n default 2>/dev/null || true
-    kubectl label deploy api-server app=api -n default --overwrite
+    # Dedicated deployment: its PODS carry app=api and really listen on 9090
+    # (labelling the Deployment object would not change the pod labels)
+    cat <<'EOF' | kubectl apply -f -
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-backend
+  namespace: default
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+      - name: api
+        image: registry.k8s.io/e2e-test-images/agnhost:2.39
+        args: ["netexec", "--http-port=9090"]
+        ports:
+        - containerPort: 9090
+EOF
     sleep 2
     echo -e "${GREEN}✓ Q13 Ready - Time estimate: 2-3 minutes${NC}"
 }
 
 setup_q14() {
     echo -e "${YELLOW}[Q14] Setting up: Create Ingress${NC}"
-    kubectl create deploy web-deploy --image=nginx -n default
-    kubectl label deploy web-deploy app=web -n default
-    kubectl expose deploy web-deploy --name=web-svc --port=8080 --target-port=80 -n default
+    # 'create deploy' already sets app=web-deploy; web-svc belongs to Q12
+    kubectl create deploy web-deploy --image=nginx -n default --dry-run=client -o yaml | kubectl apply -f -
+    kubectl expose deploy web-deploy --name=web-deploy-svc --port=8080 --target-port=80 -n default --dry-run=client -o yaml | kubectl apply -f -
     sleep 2
     echo -e "${GREEN}✓ Q14 Ready - Time estimate: 5-7 minutes${NC}"
 }
@@ -355,7 +402,7 @@ EOF
 setup_q16() {
     echo -e "${YELLOW}[Q16] Setting up: Resource Requests/Limits${NC}"
     kubectl create ns prod --dry-run=client -o yaml | kubectl apply -f -
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -443,8 +490,9 @@ Commands:
   kubectl create sa log-sa -n audit
   kubectl create role log-role --verb=get,list,watch --resource=pods -n audit
   kubectl create rolebinding log-rb --role=log-role --serviceaccount=audit:log-sa -n audit
-  kubectl delete pod log-collector -n audit
-  kubectl get pod log-collector -n audit -o yaml | sed 's/serviceAccountName: default/serviceAccountName: log-sa/' | kubectl apply -f -
+  # serviceAccountName is immutable on a running pod: recreate it
+  kubectl get pod log-collector -n audit -o yaml | sed 's/serviceAccountName: default/serviceAccountName: log-sa/' > pod.yaml
+  kubectl replace --force -f pod.yaml
 
 Verify:
   kubectl logs -n audit log-collector (should work without errors)
@@ -509,9 +557,12 @@ Task:
 
 Commands:
   kubectl scale deploy web-app --replicas=8
-  kubectl create deploy web-app-canary --image=nginx:1.21 --replicas=2
-  kubectl label deploy web-app-canary app=web-app version=v2
-  kubectl patch deploy web-app-canary -p '{"spec":{"selector":{"matchLabels":{"app":"web-app","version":"v2"}},"template":{"metadata":{"labels":{"app":"web-app","version":"v2"}}}}}'
+  kubectl create deploy web-app-canary --image=nginx:1.21 --replicas=2 --dry-run=client -o yaml > canary.yaml
+  # In canary.yaml set BOTH spec.selector.matchLabels and spec.template.metadata.labels to
+  #   app: web-app
+  #   version: v2
+  # (the Service selects POD labels; the selector of an existing Deployment is immutable)
+  kubectl apply -f canary.yaml
 
 Verify:
   kubectl get pods -l app=web-app --show-labels
@@ -645,11 +696,11 @@ Q12
             13) cat >> /root/selected_questions.txt <<'Q13'
 Q13: Create NodePort Service (2-3 min)
 ---------------------------------------
-Current State: Deployment 'api-server' with label app=api
-Task: Create NodePort service 'api-nodeport' (port 80 -> targetPort 9090)
+Current State: Deployment 'api-backend', pods labelled app=api listening on 9090
+Task: Create NodePort service 'api-nodeport' selecting app=api (port 80 -> targetPort 9090)
 
 Commands:
-  kubectl expose deploy api-server --name=api-nodeport --port=80 --target-port=9090 --type=NodePort
+  kubectl expose deploy api-backend --name=api-nodeport --port=80 --target-port=9090 --type=NodePort
   # OR create YAML:
   kubectl create svc nodeport api-nodeport --tcp=80:9090 --dry-run=client -o yaml > svc.yaml
   # Edit to add selector: app: api
@@ -664,12 +715,12 @@ Q13
             14) cat >> /root/selected_questions.txt <<'Q14'
 Q14: Create Ingress Resource (5-7 min)
 ---------------------------------------
-Current State: Deployment 'web-deploy', Service 'web-svc'
-Task: Create Ingress 'web-ingress' (host: web.example.com -> web-svc:8080)
+Current State: Deployment 'web-deploy', Service 'web-deploy-svc'
+Task: Create Ingress 'web-ingress' (host: web.example.com -> web-deploy-svc:8080)
 
 Commands:
-  kubectl create ingress web-ingress --rule="web.example.com/=web-svc:8080" --dry-run=client -o yaml > ingress.yaml
-  # Edit to set pathType: Prefix
+  kubectl create ingress web-ingress --rule="web.example.com/*=web-deploy-svc:8080" --dry-run=client -o yaml > ingress.yaml
+  # '/*' produces pathType: Prefix (plain '/' would give Exact)
   kubectl apply -f ingress.yaml
 
 Verify:

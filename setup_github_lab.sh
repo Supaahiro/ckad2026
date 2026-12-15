@@ -25,7 +25,7 @@ setup_q1() {
     echo -e "${YELLOW}[Q1] Setting up: Create Secret from Hardcoded Variables${NC}"
     
     # Create deployment with hardcoded env variables
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -79,7 +79,7 @@ setup_q3() {
     kubectl create ns audit --dry-run=client -o yaml | kubectl apply -f -
     
     # Create a pod that tries to list pods (will fail)
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: v1
 kind: Pod
 metadata:
@@ -89,8 +89,20 @@ spec:
   serviceAccountName: default
   containers:
   - name: collector
-    image: bitnami/kubectl:latest
-    command: ["sh", "-c", "while true; do kubectl get pods -n audit 2>&1; sleep 10; done"]
+    image: curlimages/curl:latest
+    command:
+    - sh
+    - -c
+    - |
+      SA=/var/run/secrets/kubernetes.io/serviceaccount
+      while true; do
+        out=$(curl -s --cacert $SA/ca.crt -H "Authorization: Bearer $(cat $SA/token)" https://kubernetes.default.svc/api/v1/namespaces/audit/pods)
+        case "$out" in
+          *PodList*) echo "OK: request to /api/v1/namespaces/audit/pods allowed" ;;
+          *) echo "$out" | grep '"message"' ;;
+        esac
+        sleep 10
+      done
   restartPolicy: Always
 EOF
     
@@ -113,12 +125,12 @@ setup_q4() {
     kubectl create ns monitoring --dry-run=client -o yaml | kubectl apply -f -
     
     # Create multiple ServiceAccounts
-    kubectl create sa monitor-sa -n monitoring
-    kubectl create sa wrong-sa -n monitoring
-    kubectl create sa admin-sa -n monitoring
+    kubectl create sa monitor-sa -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+    kubectl create sa wrong-sa -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+    kubectl create sa admin-sa -n monitoring --dry-run=client -o yaml | kubectl apply -f -
     
     # Create Roles
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -151,11 +163,11 @@ rules:
 EOF
     
     # Create RoleBindings
-    kubectl create rolebinding monitor-binding --role=metrics-reader --serviceaccount=monitoring:monitor-sa -n monitoring
-    kubectl create rolebinding admin-binding --role=full-access --serviceaccount=monitoring:admin-sa -n monitoring
+    kubectl create rolebinding monitor-binding --role=metrics-reader --serviceaccount=monitoring:monitor-sa -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+    kubectl create rolebinding admin-binding --role=full-access --serviceaccount=monitoring:admin-sa -n monitoring --dry-run=client -o yaml | kubectl apply -f -
     
     # Create pod with wrong SA
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: v1
 kind: Pod
 metadata:
@@ -165,8 +177,20 @@ spec:
   serviceAccountName: wrong-sa
   containers:
   - name: metrics
-    image: bitnami/kubectl:latest
-    command: ["sh", "-c", "while true; do kubectl get pods -n monitoring 2>&1; sleep 10; done"]
+    image: curlimages/curl:latest
+    command:
+    - sh
+    - -c
+    - |
+      SA=/var/run/secrets/kubernetes.io/serviceaccount
+      while true; do
+        out=$(curl -s --cacert $SA/ca.crt -H "Authorization: Bearer $(cat $SA/token)" https://kubernetes.default.svc/api/v1/namespaces/monitoring/pods)
+        case "$out" in
+          *PodList*) echo "OK: request to /api/v1/namespaces/monitoring/pods allowed" ;;
+          *) echo "$out" | grep '"message"' ;;
+        esac
+        sleep 10
+      done
   restartPolicy: Always
 EOF
     
@@ -215,11 +239,11 @@ setup_q6() {
     echo -e "${YELLOW}[Q6] Setting up: Canary Deployment${NC}"
     
     # Create deployment with 5 replicas
-    kubectl create deploy web-app --image=nginx:1.20 --replicas=5 -n default
-    kubectl label deploy web-app version=v1 -n default
+    kubectl create deploy web-app --image=nginx:1.20 --replicas=5 -n default --dry-run=client -o yaml | kubectl apply -f -
+    kubectl label deploy web-app version=v1 -n default --overwrite
     
     # Expose service
-    kubectl expose deploy web-app --name=web-service --port=80 --target-port=80 -n default
+    kubectl expose deploy web-app --name=web-service --port=80 --target-port=80 -n default --dry-run=client -o yaml | kubectl apply -f -
     
     sleep 2
     
@@ -239,12 +263,12 @@ setup_q7() {
     kubectl create ns network-demo --dry-run=client -o yaml | kubectl apply -f -
     
     # Create pods with wrong labels
-    kubectl run frontend --image=nginx --labels="role=wrong-frontend" -n network-demo
-    kubectl run backend --image=nginx --labels="role=wrong-backend" -n network-demo
-    kubectl run database --image=nginx --labels="role=wrong-db" -n network-demo
+    kubectl run frontend --image=nginx --labels="role=wrong-frontend" -n network-demo --dry-run=client -o yaml | kubectl apply -f -
+    kubectl run backend --image=nginx --labels="role=wrong-backend" -n network-demo --dry-run=client -o yaml | kubectl apply -f -
+    kubectl run database --image=nginx --labels="role=wrong-db" -n network-demo --dry-run=client -o yaml | kubectl apply -f -
     
     # Create NetworkPolicies
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -337,7 +361,7 @@ setup_q9() {
     echo -e "${YELLOW}[Q9] Setting up: Rolling Update/Rollback${NC}"
     
     # Create deployment
-    kubectl create deploy app-v1 --image=nginx:1.20 -n default
+    kubectl create deploy app-v1 --image=nginx:1.20 -n default --dry-run=client -o yaml | kubectl apply -f -
     
     sleep 2
     
@@ -354,7 +378,7 @@ setup_q10() {
     echo -e "${YELLOW}[Q10] Setting up: Readiness Probe${NC}"
     
     # Create deployment without probes
-    kubectl create deploy api-deploy --image=nginx -n default
+    kubectl create deploy api-deploy --image=nginx -n default --dry-run=client -o yaml | kubectl apply -f -
     
     sleep 2
     
@@ -371,7 +395,7 @@ setup_q11() {
     echo -e "${YELLOW}[Q11] Setting up: Security Context${NC}"
     
     # Create deployment without security context
-    kubectl create deploy secure-app --image=nginx -n default
+    kubectl create deploy secure-app --image=nginx -n default --dry-run=client -o yaml | kubectl apply -f -
     
     sleep 2
     
@@ -392,7 +416,7 @@ setup_q12() {
     kubectl label deploy web-app tier=frontend -n default --overwrite
     
     # Create service with wrong selector
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: v1
 kind: Service
 metadata:
@@ -418,14 +442,36 @@ EOF
 setup_q13() {
     echo -e "${YELLOW}[Q13] Setting up: NodePort Service${NC}"
     
-    # Create deployment
-    kubectl create deploy api-server --image=nginx -n default 2>/dev/null || true
-    kubectl label deploy api-server app=api -n default --overwrite
+    # Dedicated deployment: its PODS carry app=api and really listen on 9090
+    # (labelling the Deployment object would not change the pod labels)
+    cat <<'EOF' | kubectl apply -f -
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-backend
+  namespace: default
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+      - name: api
+        image: registry.k8s.io/e2e-test-images/agnhost:2.39
+        args: ["netexec", "--http-port=9090"]
+        ports:
+        - containerPort: 9090
+EOF
     
     sleep 2
     
     echo -e "${GREEN}✓ Q13 Setup Complete${NC}"
-    echo "Task: Create NodePort service 'api-nodeport' (port 80 -> 9090)"
+    echo "Task: Create NodePort service 'api-nodeport' for pods app=api (port 80 -> 9090)"
     echo ""
 }
 
@@ -436,15 +482,16 @@ setup_q13() {
 setup_q14() {
     echo -e "${YELLOW}[Q14] Setting up: Create Ingress${NC}"
     
-    # Create deployment and service
-    kubectl create deploy web-deploy --image=nginx -n default
-    kubectl label deploy web-deploy app=web -n default
-    kubectl expose deploy web-deploy --name=web-svc --port=8080 --target-port=80 -n default
-    
+    # Create deployment and service.
+    # 'kubectl create deploy' already labels the pods app=web-deploy, so no extra
+    # label is needed. The service is NOT called web-svc: Q12 already owns that name.
+    kubectl create deploy web-deploy --image=nginx -n default --dry-run=client -o yaml | kubectl apply -f -
+    kubectl expose deploy web-deploy --name=web-deploy-svc --port=8080 --target-port=80 -n default --dry-run=client -o yaml | kubectl apply -f -
+
     sleep 2
-    
+
     echo -e "${GREEN}✓ Q14 Setup Complete${NC}"
-    echo "Task: Create Ingress 'web-ingress' (host: web.example.com -> web-svc:8080)"
+    echo "Task: Create Ingress 'web-ingress' (host: web.example.com -> web-deploy-svc:8080)"
     echo ""
 }
 
@@ -494,7 +541,7 @@ setup_q16() {
     # Create namespace with ResourceQuota
     kubectl create ns prod --dry-run=client -o yaml | kubectl apply -f -
     
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -629,7 +676,8 @@ Q6: Create Canary Deployment with Manual Traffic Split
 Task:
 - Scale 'web-app' to 8 replicas (80%)
 - Create 'web-app-canary' with 2 replicas (20%)
-- Both use label app=webapp, versions v1 and v2
+- Canary pods (template labels, not Deployment labels!) must have
+  app=web-app (so 'web-service' selects them) and version=v2
 - Service 'web-service' selects both
 Verify: kubectl get pods -l app=web-app --show-labels
         kubectl get endpoints web-service
@@ -686,18 +734,19 @@ Verify: kubectl get endpoints web-svc (should show IPs)
 Q13: Create NodePort Service
 ----------------------------
 Task:
+- Deployment 'api-backend' runs pods labelled app=api, listening on 9090
 - Create Service 'api-nodeport', type NodePort
 - Selector: app=api
 - Port 80 → targetPort 9090
 Verify: kubectl get svc api-nodeport
-        kubectl describe svc api-nodeport
+        kubectl get endpointslices -l kubernetes.io/service-name=api-nodeport
 
 Q14: Create Ingress Resource
 ----------------------------
 Task:
 - Create Ingress 'web-ingress'
 - Host: web.example.com, path: /, pathType: Prefix
-- Backend: web-svc:8080
+- Backend: web-deploy-svc:8080
 Verify: kubectl get ingress web-ingress
         kubectl describe ingress web-ingress
 

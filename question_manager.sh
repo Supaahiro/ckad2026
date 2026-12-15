@@ -113,7 +113,7 @@ setup_individual_github() {
     case $qnum in
         1)
             echo -e "${YELLOW}Setting up Q1: Secrets...${NC}"
-            kubectl create deploy api-server --image=nginx:latest -n default
+            kubectl create deploy api-server --image=nginx:latest -n default --dry-run=client -o yaml | kubectl apply -f -
             kubectl set env deploy/api-server DB_USER=admin DB_PASS=Secret123! -n default
             ;;
         2)
@@ -122,21 +122,45 @@ setup_individual_github() {
             ;;
         3)
             echo -e "${YELLOW}Setting up Q3: RBAC...${NC}"
-            kubectl create ns audit 2>/dev/null
-            kubectl run log-collector --image=bitnami/kubectl:latest -n audit -- sh -c "while true; do kubectl get pods -n audit; sleep 10; done"
+            kubectl create ns audit --dry-run=client -o yaml | kubectl apply -f -
+            cat <<'EOF' | kubectl apply -f -
+apiVersion: v1
+kind: Pod
+metadata:
+  name: log-collector
+  namespace: audit
+spec:
+  serviceAccountName: default
+  containers:
+  - name: collector
+    image: curlimages/curl:latest
+    command:
+    - sh
+    - -c
+    - |
+      SA=/var/run/secrets/kubernetes.io/serviceaccount
+      while true; do
+        out=$(curl -s --cacert $SA/ca.crt -H "Authorization: Bearer $(cat $SA/token)" https://kubernetes.default.svc/api/v1/namespaces/audit/pods)
+        case "$out" in
+          *PodList*) echo "OK: request to /api/v1/namespaces/audit/pods allowed" ;;
+          *) echo "$out" | grep '"message"' ;;
+        esac
+        sleep 10
+      done
+EOF
             ;;
         7)
             echo -e "${YELLOW}Setting up Q7: NetworkPolicy...${NC}"
-            kubectl create ns network-demo 2>/dev/null
-            kubectl run frontend --image=nginx --labels="role=wrong-frontend" -n network-demo
-            kubectl run backend --image=nginx --labels="role=wrong-backend" -n network-demo
-            kubectl run database --image=nginx --labels="role=wrong-db" -n network-demo
+            kubectl create ns network-demo --dry-run=client -o yaml | kubectl apply -f -
+            kubectl run frontend --image=nginx --labels="role=wrong-frontend" -n network-demo --dry-run=client -o yaml | kubectl apply -f -
+            kubectl run backend --image=nginx --labels="role=wrong-backend" -n network-demo --dry-run=client -o yaml | kubectl apply -f -
+            kubectl run database --image=nginx --labels="role=wrong-db" -n network-demo --dry-run=client -o yaml | kubectl apply -f -
             ;;
         12)
             echo -e "${YELLOW}Setting up Q12: Service Selector...${NC}"
-            kubectl create deploy web-app --image=nginx
+            kubectl create deploy web-app --image=nginx --dry-run=client -o yaml | kubectl apply -f -
             kubectl label deploy web-app tier=frontend
-            kubectl create svc clusterip web-svc --tcp=80:80
+            kubectl create svc clusterip web-svc --tcp=80:80 --dry-run=client -o yaml | kubectl apply -f -
             kubectl patch svc web-svc -p '{"spec":{"selector":{"app":"wrongapp"}}}'
             ;;
         *)

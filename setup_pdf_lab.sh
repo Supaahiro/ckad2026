@@ -59,10 +59,10 @@ setup_pdf_q5() {
     kubectl create ns production --dry-run=client -o yaml | kubectl apply -f -
     
     # Create ServiceAccount
-    kubectl create sa restrictedservice -n production
+    kubectl create sa restrictedservice -n production --dry-run=client -o yaml | kubectl apply -f -
     
     # Create deployment with default SA
-    kubectl create deploy app-a --image=nginx -n production
+    kubectl create deploy app-a --image=nginx -n production --dry-run=client -o yaml | kubectl apply -f -
     
     echo -e "${GREEN}✓ PDF-Q5 Setup Complete${NC}"
     echo "Task: Update 'app-a' to use SA 'restrictedservice'"
@@ -80,10 +80,10 @@ setup_pdf_q11() {
     kubectl create ns kdpd00202 --dry-run=client -o yaml | kubectl apply -f -
     
     # Create app deployment
-    kubectl create deploy app --image=nginx:1.20 -n kdpd00202
+    kubectl create deploy app --image=nginx:1.20 -n kdpd00202 --dry-run=client -o yaml | kubectl apply -f -
     
     # Create web1 deployment
-    kubectl create deploy web1 --image=lfccncf/nginx:1.12 -n kdpd00202
+    kubectl create deploy web1 --image=lfccncf/nginx:1.12 -n kdpd00202 --dry-run=client -o yaml | kubectl apply -f -
     
     echo -e "${GREEN}✓ PDF-Q11 Setup Complete${NC}"
     echo "Task: Update maxSurge=5%, maxUnavailable=2%, update web1 to 1.13, rollback app"
@@ -101,7 +101,7 @@ setup_pdf_q12() {
     kubectl create ns kdsn00101 --dry-run=client -o yaml | kubectl apply -f -
     
     # Create deployment
-    kubectl create deploy kdsn00101-deployment --image=nginx -n kdsn00101 --replicas=2
+    kubectl create deploy kdsn00101-deployment --image=nginx -n kdsn00101 --replicas=2 --dry-run=client -o yaml | kubectl apply -f -
     
     echo -e "${GREEN}✓ PDF-Q12 Setup Complete${NC}"
     echo "Task: Add label func=webFrontEnd, scale to 4, create NodePort service 'cherry'"
@@ -131,7 +131,7 @@ setup_pdf_q15() {
     echo -e "${YELLOW}[PDF-Q15] Setting up: Fix Deployment Image${NC}"
     
     # Create deployment with wrong image
-    kubectl create deploy hello-deploy --image=nginx:wrongtag
+    kubectl create deploy hello-deploy --image=nginx:wrongtag --dry-run=client -o yaml | kubectl apply -f -
     
     echo -e "${GREEN}✓ PDF-Q15 Setup Complete${NC}"
     echo "Task: Find and fix deployment with incorrect image (use nginx:1.17.4)"
@@ -149,9 +149,9 @@ setup_pdf_q16() {
     kubectl create ns default --dry-run=client -o yaml | kubectl apply -f -
     
     # Create web and storage pods
-    kubectl run web --image=nginx --labels="app=web"
-    kubectl run storage --image=nginx --labels="app=storage"
-    kubectl run kdsn00201-newpod --image=nginx --labels="app=newpod"
+    kubectl run web --image=nginx --labels="app=web" --dry-run=client -o yaml | kubectl apply -f -
+    kubectl run storage --image=nginx --labels="app=storage" --dry-run=client -o yaml | kubectl apply -f -
+    kubectl run kdsn00201-newpod --image=nginx --labels="app=newpod" --dry-run=client -o yaml | kubectl apply -f -
     
     echo -e "${GREEN}✓ PDF-Q16 Setup Complete${NC}"
     echo "Task: Create NetworkPolicy for 'kdsn00201-newpod' to communicate with web and storage only"
@@ -169,10 +169,10 @@ setup_pdf_q21() {
     kubectl create ns frontend --dry-run=client -o yaml | kubectl apply -f -
     
     # Create ServiceAccount
-    kubectl create sa app -n frontend
+    kubectl create sa app -n frontend --dry-run=client -o yaml | kubectl apply -f -
     
     # Create deployment
-    kubectl create deploy app-1 --image=nginx -n frontend
+    kubectl create deploy app-1 --image=nginx -n frontend --dry-run=client -o yaml | kubectl apply -f -
     
     echo -e "${GREEN}✓ PDF-Q21 Setup Complete${NC}"
     echo "Task: Update 'app-1' to use ServiceAccount 'app'"
@@ -190,9 +190,9 @@ setup_pdf_q22() {
     kubectl create ns gorilla --dry-run=client -o yaml | kubectl apply -f -
     
     # Create ServiceAccount and Role
-    kubectl create sa buffalo-sa -n gorilla
+    kubectl create sa buffalo-sa -n gorilla --dry-run=client -o yaml | kubectl apply -f -
     
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -204,10 +204,10 @@ rules:
   verbs: ["get", "list", "watch"]
 EOF
     
-    kubectl create rolebinding buffalo-rb --role=deployment-reader --serviceaccount=gorilla:buffalo-sa -n gorilla
+    kubectl create rolebinding buffalo-rb --role=deployment-reader --serviceaccount=gorilla:buffalo-sa -n gorilla --dry-run=client -o yaml | kubectl apply -f -
     
     # Create deployment with default SA (will have errors)
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -226,8 +226,20 @@ spec:
       serviceAccountName: default
       containers:
       - name: kubectl
-        image: bitnami/kubectl:latest
-        command: ["sh", "-c", "while true; do kubectl get deployments -n gorilla; sleep 10; done"]
+        image: curlimages/curl:latest
+        command:
+        - sh
+        - -c
+        - |
+          SA=/var/run/secrets/kubernetes.io/serviceaccount
+          while true; do
+            out=$(curl -s --cacert $SA/ca.crt -H "Authorization: Bearer $(cat $SA/token)" https://kubernetes.default.svc/apis/apps/v1/namespaces/gorilla/deployments)
+            case "$out" in
+              *DeploymentList*) echo "OK: request to /apis/apps/v1/namespaces/gorilla/deployments allowed" ;;
+              *) echo "$out" | grep '"message"' ;;
+            esac
+            sleep 10
+          done
 EOF
     
     # Save manifest for user
@@ -251,7 +263,7 @@ setup_pdf_q23() {
     kubectl create ns ckad00017 --dry-run=client -o yaml | kubectl apply -f -
     
     # Create deployment
-    kubectl create deploy cka00017-deployment --image=nginx -n ckad00017 --replicas=1
+    kubectl create deploy cka00017-deployment --image=nginx -n ckad00017 --replicas=1 --dry-run=client -o yaml | kubectl apply -f -
     
     echo -e "${GREEN}✓ PDF-Q23 Setup Complete${NC}"
     echo "Task: Scale to 2 replicas, add label Role=userUI, create NodePort 'cherry' on 8888"
@@ -332,7 +344,7 @@ setup_pdf_q28() {
     kubectl create ns ckad00015 --dry-run=client -o yaml | kubectl apply -f -
     
     # Create deployment
-    kubectl create deploy web1 --image=lfccncf/nginx:1.12 -n ckad00015
+    kubectl create deploy web1 --image=lfccncf/nginx:1.12 -n ckad00015 --dry-run=client -o yaml | kubectl apply -f -
     
     echo -e "${GREEN}✓ PDF-Q28 Setup Complete${NC}"
     echo "Task: maxSurge=2, maxUnavailable=59, update to 1.13.7, rollback"
@@ -350,7 +362,7 @@ setup_pdf_q29() {
     kubectl create ns quetzal --dry-run=client -o yaml | kubectl apply -f -
     
     # Create deployment
-    kubectl create deploy broker-deployment --image=nginx -n quetzal
+    kubectl create deploy broker-deployment --image=nginx -n quetzal --dry-run=client -o yaml | kubectl apply -f -
     
     echo -e "${GREEN}✓ PDF-Q29 Setup Complete${NC}"
     echo "Task: Set runAsUser=30000, allowPrivilegeEscalation=false"
@@ -368,9 +380,9 @@ setup_pdf_q30() {
     kubectl create ns ckad00018 --dry-run=client -o yaml | kubectl apply -f -
     
     # Create pods
-    kubectl run web --image=nginx --labels="app=web" -n ckad00018
-    kubectl run db --image=nginx --labels="app=db" -n ckad00018
-    kubectl run ckad00018-newpod --image=nginx --labels="app=newpod" -n ckad00018
+    kubectl run web --image=nginx --labels="app=web" -n ckad00018 --dry-run=client -o yaml | kubectl apply -f -
+    kubectl run db --image=nginx --labels="app=db" -n ckad00018 --dry-run=client -o yaml | kubectl apply -f -
+    kubectl run ckad00018-newpod --image=nginx --labels="app=newpod" -n ckad00018 --dry-run=client -o yaml | kubectl apply -f -
     
     echo -e "${GREEN}✓ PDF-Q30 Setup Complete${NC}"
     echo "Task: Create NetworkPolicy for 'ckad00018-newpod' to communicate with web and db"
@@ -388,11 +400,44 @@ setup_pdf_q31() {
     kubectl create ns goshark --dry-run=client -o yaml | kubectl apply -f -
     
     # Create deployment
-    kubectl create deploy current-krill-deployment --image=nginx:1.20 --replicas=5 -n goshark
-    kubectl label deploy current-krill-deployment app=krill version=v1 -n goshark
-    
-    # Create service
-    kubectl expose deploy current-krill-deployment --name=krill-service --port=80 -n goshark
+    # (pods labelled app=krill,version=v1; the service selects app=krill only,
+    #  so a canary with app=krill,version=v2 receives traffic too)
+    cat <<'EOF' | kubectl apply -f -
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: current-krill-deployment
+  namespace: goshark
+  labels:
+    app: krill
+spec:
+  replicas: 5
+  selector:
+    matchLabels:
+      app: krill
+      version: v1
+  template:
+    metadata:
+      labels:
+        app: krill
+        version: v1
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:1.20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: krill-service
+  namespace: goshark
+spec:
+  selector:
+    app: krill
+  ports:
+  - port: 80
+    targetPort: 80
+EOF
     
     echo -e "${GREEN}✓ PDF-Q31 Setup Complete${NC}"
     echo "Task: Create 'canary-krill-deployment', max 10 pods total, 40% traffic to canary"
@@ -410,7 +455,7 @@ setup_pdf_q32() {
     kubectl create ns craytisn --dry-run=client -o yaml | kubectl apply -f -
     
     # Create ResourceQuota
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -422,7 +467,7 @@ spec:
 EOF
     
     # Create deployment that will fail
-    cat <<EOF | kubectl apply -f -
+    cat <<'EOF' | kubectl apply -f -
 apiVersion: apps/v1
 kind: Deployment
 metadata:
